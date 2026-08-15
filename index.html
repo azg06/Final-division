@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="data:,">
+<title>ECHO // 断线之城 — ISAC 战术界面</title>
+<style>
+  /* ============ ISAC 设计系统 v2 ============ */
+  :root{
+    --font-ui:'Bahnschrift','Segoe UI','Microsoft YaHei UI',system-ui,sans-serif;
+    --font-mono:'Cascadia Mono','Consolas','Courier New',monospace;
+    --ink:#05080d;
+    --panel:rgba(7,11,17,.78);
+    --panel-2:rgba(10,15,23,.58);
+    --panel-solid:rgba(6,9,14,.94);
+    --line:rgba(160,190,215,.16);
+    --line-soft:rgba(160,190,215,.08);
+    --line-strong:rgba(255,179,92,.55);
+    --amber:#ffb35c;
+    --amber-soft:rgba(255,179,92,.16);
+    --cyan:#7fc8e8;
+    --cyan-soft:rgba(127,200,232,.13);
+    --red:#ff5d4d;
+    --red-soft:rgba(255,93,77,.14);
+    --green:#8fd48a;
+    --text:#e8eef4;
+    --text-dim:#8fa1b2;
+    --text-faint:#5b6b7a;
+    --r:4px;
+    --clip:polygon(0 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%);
+    --shadow:0 10px 34px rgba(0,0,0,.38);
+    --t-fast:.12s; --t-med:.2s;
+  }
+  *{ margin:0; padding:0; box-sizing:border-box; }
+  html,body{ width:100%; height:100%; overflow:hidden; background:var(--ink); font-family:var(--font-ui); color:var(--text); }
+  #game-root{ position:fixed; inset:0; }
+  #game-root canvas{ display:block; }
+  .hidden{ display:none !important; }
+  .mono{ font-family:var(--font-mono); }
+  .tag{ font-family:var(--font-mono); font-size:9px; letter-spacing:.28em; color:var(--text-dim); text-transform:uppercase; }
+  .tag.amber{ color:var(--amber); } .tag.cyan{ color:var(--cyan); } .tag.red{ color:var(--red); }
+  button{ font-family:var(--font-ui); cursor:pointer; }
+  ::-webkit-scrollbar{ width:6px; height:6px; }
+  ::-webkit-scrollbar-thumb{ background:rgba(160,190,215,.18); }
+
+  /* ============ HUD 容器 ============ */
+  #hud{ position:fixed; inset:0; pointer-events:none; z-index:10; user-select:none; }
+
+  /* 面板基础 */
+  .panel{ position:absolute; background:var(--panel); border:1px solid var(--line); clip-path:var(--clip); backdrop-filter:blur(5px); box-shadow:var(--shadow); }
+  .panel::before{ content:''; position:absolute; left:0; top:0; width:26px; height:1px; background:var(--amber); opacity:.8; }
+  .panel .tag{ display:block; margin-bottom:7px; }
+  .hairline{ height:1px; background:var(--line-soft); }
+
+  /* ============ 左上：特工状态 ============ */
+  #vitals{ left:22px; top:22px; width:296px; padding:14px 16px 12px; }
+  .vital-row{ display:flex; align-items:center; gap:9px; height:17px; }
+  .vital-label{ width:34px; font-family:var(--font-mono); font-size:9px; letter-spacing:.18em; color:var(--text-dim); }
+  .seg-bar{ display:flex; gap:3px; flex:1; height:6px; }
+  .seg-bar i{ flex:1; background:rgba(255,255,255,.09); transition:background var(--t-med), opacity var(--t-med); }
+  #hp-bar .seg.on{ background:linear-gradient(90deg,#e05a3e,var(--amber)); }
+  #hp-bar .seg.low{ background:var(--red); animation:pulse-red 1s ease-in-out infinite; }
+  #armor-bar .seg.on{ background:linear-gradient(90deg,#7da9c8,var(--cyan)); opacity:.95; }
+  .vital-num{ width:42px; text-align:right; font-family:var(--font-mono); font-size:13px; font-weight:600; color:var(--text); }
+  @keyframes pulse-red{ 50%{ opacity:.45; } }
+  #vital-meta{ display:flex; gap:14px; margin-top:10px; padding-top:8px; border-top:1px solid var(--line-soft); font-family:var(--font-mono); font-size:9px; letter-spacing:.14em; color:var(--text-dim); }
+  #vital-meta b{ color:var(--text); font-weight:600; }
+  #xp-row{ margin-top:8px; display:flex; align-items:center; gap:8px; }
+  #xp-bar{ flex:1; height:2px; background:rgba(255,255,255,.08); }
+  #xp-fill{ display:block; height:100%; width:100%; background:var(--cyan); transform-origin:left; transition:transform .3s; }
+  #xp-text{ font-family:var(--font-mono); font-size:9px; color:var(--text-dim); }
+  #status-chip{ margin-top:8px; font-family:var(--font-mono); font-size:9px; letter-spacing:.2em; color:var(--red); opacity:.9; }
+  #status-chip:empty{ display:none; }
+
+  /* ============ 左上任务追踪 ============ */
+  #task-tracker{ left:22px; top:176px; width:264px; padding:12px 14px 10px; transition:opacity var(--t-med), transform var(--t-med); }
+  #task-kicker{ color:var(--amber); }
+  #objective-title{ margin-top:4px; font-size:15px; font-weight:600; letter-spacing:.05em; color:var(--text); }
+  #objective-sub{ margin-top:5px; font-size:11px; line-height:1.55; color:var(--text-dim); letter-spacing:.04em; }
+  #objective-sub b{ color:var(--amber); font-family:var(--font-mono); }
+  #task-tracker.flash{ animation:task-flash .6s ease-out; }
+  @keyframes task-flash{ 0%{ border-color:var(--line-strong); box-shadow:0 0 0 1px var(--amber-soft),0 0 26px rgba(255,179,92,.2);} 100%{ border-color:var(--line); box-shadow:var(--shadow);} }
+
+  /* ============ 顶部罗盘 ============ */
+  #compass-wrap{ top:16px; left:50%; transform:translateX(-50%); padding:2px 4px 0; background:none; border:none; clip-path:none; backdrop-filter:none; box-shadow:none; }
+  #compass{ display:block; opacity:.92; }
+  #compass-meta{ display:flex; justify-content:space-between; font-family:var(--font-mono); font-size:8px; letter-spacing:.16em; color:var(--text-faint); padding:0 6px 3px; }
+  #azimuth{ color:var(--text-dim); }
+
+  /* ============ 右上：威胁/波次 ============ */
+  #threat{ right:22px; top:22px; width:190px; padding:10px 14px 9px; text-align:right; }
+  #threat .threat-line{ display:flex; justify-content:space-between; font-family:var(--font-mono); font-size:9px; letter-spacing:.14em; color:var(--text-dim); margin-top:4px; }
+  #threat .threat-line b{ color:var(--text); }
+  #threat .threat-line .warn{ color:var(--red); }
+
+  /* ============ 左下弹药（原右下）============ */
+  #ammo-panel{ left:22px; bottom:22px; min-width:252px; padding:13px 16px 11px; }
+  #weapon-line{ display:flex; align-items:baseline; gap:9px; }
+  #weapon-name{ font-size:12px; letter-spacing:.1em; font-weight:600; }
+  #ammo-row{ display:flex; align-items:baseline; gap:8px; margin-top:3px; }
+  #ammo-cur{ font-family:var(--font-mono); font-size:34px; font-weight:700; line-height:1; letter-spacing:-.02em; }
+  #ammo-res{ font-family:var(--font-mono); font-size:13px; color:var(--text-dim); }
+  #ammo-meta{ margin-top:7px; display:flex; gap:8px; align-items:center; font-family:var(--font-mono); font-size:9px; letter-spacing:.16em; }
+  #fire-mode{ color:var(--amber); padding:1px 6px; border:1px solid var(--line); }
+  #reload-hint{ color:var(--red); border-color:var(--red-soft); }
+  #stance{ color:var(--text-dim); }
+  #nade-count{ color:var(--text-dim); }
+
+  /* ============ 右下技能 ============ */
+  #skills{ position:absolute; right:22px; bottom:22px; display:flex; gap:8px; align-items:flex-end; }
+  #skills .skill{ position:relative; }
+  .skill{ width:52px; padding:7px 5px 6px; text-align:center; }
+  .skill .icon{ width:26px; height:26px; margin:0 auto; border:1px solid var(--line); display:flex; align-items:center; justify-content:center; font-family:var(--font-mono); font-size:11px; color:var(--cyan); }
+  .skill.ready .icon{ border-color:var(--cyan); color:var(--cyan); box-shadow:0 0 12px rgba(127,200,232,.18); }
+  .skill.cd .icon{ color:var(--text-faint); border-color:var(--line); }
+  .skill .key{ display:block; margin-top:4px; font-family:var(--font-mono); font-size:8px; letter-spacing:.12em; color:var(--text-dim); }
+  .skill .cd-num{ display:block; margin-top:1px; font-family:var(--font-mono); font-size:9px; color:var(--text-dim); min-height:10px; }
+  .skill.empty .icon{ opacity:.35; }
+
+  /* ============ 右下雷达 ============ */
+  #minimap-wrap{ right:22px; bottom:116px; padding:6px; }
+  #minimap{ display:block; border:1px solid var(--line); background:rgba(4,7,11,.72); }
+  #minimap-label{ position:absolute; left:7px; bottom:4px; font-family:var(--font-mono); font-size:8px; letter-spacing:.2em; color:var(--text-faint); }
+
+  /* ============ 准星 ============ */
+  #crosshair{ position:absolute; left:50%; top:50%; width:0; height:0; }
+  #crosshair i{ position:absolute; background:rgba(235,242,248,.9); box-shadow:0 0 3px rgba(0,0,0,.8); transition:transform .06s linear, opacity .12s; }
+  #crosshair .t{ width:1px; height:9px; left:-.5px; top:-14px; }
+  #crosshair .b{ width:1px; height:9px; left:-.5px; top:5px; }
+  #crosshair .l{ width:9px; height:1px; top:-.5px; left:-14px; }
+  #crosshair .r{ width:9px; height:1px; top:-.5px; left:5px; }
+  #crosshair .dot{ width:1px; height:1px; left:-.5px; top:-.5px; opacity:.7; }
+  #crosshair.ads .t,#crosshair.ads .b,#crosshair.ads .l,#crosshair.ads .r{ background:var(--cyan); }
+  #crosshair.hit i{ background:var(--amber); }
+
+  #hitmarker{ position:absolute; left:50%; top:50%; width:0; height:0; opacity:0; transition:opacity .05s; }
+  #hitmarker i{ position:absolute; background:#fff; width:1px; height:7px; }
+  #hitmarker i:nth-child(1){ transform:rotate(45deg) translateY(-9px); }
+  #hitmarker i:nth-child(2){ transform:rotate(-45deg) translateY(-9px); }
+  #hitmarker i:nth-child(3){ transform:rotate(135deg) translateY(-9px); }
+  #hitmarker i:nth-child(4){ transform:rotate(225deg) translateY(-9px); }
+  #hitmarker.headshot i{ background:var(--amber); height:9px; }
+
+  /* ============ 敌人情报卡 ============ */
+  #enemy-card{ left:50%; top:54%; transform:translate(-50%,0); width:230px; padding:9px 12px 8px; text-align:center; opacity:0; transition:opacity var(--t-med); }
+  #enemy-card.show{ opacity:1; }
+  #enemy-name-line{ display:flex; justify-content:center; align-items:center; gap:7px; font-size:11px; letter-spacing:.1em; }
+  #enemy-name-line .elite{ font-family:var(--font-mono); font-size:8px; color:var(--amber); border:1px solid var(--line-strong); padding:0 4px; }
+  #enemy-name-line .dist{ font-family:var(--font-mono); font-size:9px; color:var(--text-dim); }
+  #enemy-hp-track{ margin-top:6px; height:3px; background:rgba(255,255,255,.08); }
+  #enemy-hp-fill{ height:100%; width:100%; background:var(--red); transform-origin:left; transition:transform .15s; }
+  #enemy-armor-track{ margin-top:3px; height:3px; background:rgba(255,255,255,.08); }
+  #enemy-armor-fill{ height:100%; width:100%; background:var(--cyan); transform-origin:left; transition:transform .15s; }
+
+  /* ============ 交互提示 ============ */
+  #interact-prompt{ position:absolute; left:50%; top:61%; transform:translateX(-50%); padding:6px 14px; font-family:var(--font-mono); font-size:10px; letter-spacing:.16em; color:var(--text); background:var(--panel-2); border:1px solid var(--line); opacity:0; transition:opacity var(--t-med); }
+  #interact-prompt.show{ opacity:1; border-color:var(--line-strong); }
+  #interact-prompt b{ color:var(--amber); font-weight:600; }
+
+  /* ============ 击杀播报 / 提示 ============ */
+  #killfeed{ position:absolute; right:220px; top:88px; display:flex; flex-direction:column; gap:4px; align-items:flex-end; }
+  .kill{ font-family:var(--font-mono); font-size:10px; letter-spacing:.08em; padding:4px 10px; background:var(--panel-2); border-left:2px solid var(--amber); animation:kf .18s ease-out; }
+  .kill.hs{ border-left-color:var(--red); color:#ffb0a2; }
+  @keyframes kf{ from{ transform:translateX(18px); opacity:0; } to{ transform:none; opacity:1; } }
+
+  #briefing{ position:fixed; left:50%; top:15%; transform:translateX(-50%); z-index:14; width:min(560px,86vw); pointer-events:none; }
+  .briefing-inner{ padding:16px 20px 14px; border:1px solid var(--line); border-left:3px solid var(--cyan); background:var(--panel-solid); box-shadow:var(--shadow); }
+  #briefing-tag{ font-family:var(--font-mono); font-size:9px; letter-spacing:.3em; color:var(--cyan); }
+  #briefing-title{ margin-top:5px; font-size:17px; font-weight:600; letter-spacing:.06em; }
+  #briefing-body{ margin-top:7px; font-size:12px; line-height:1.7; color:var(--text-dim); white-space:pre-line; }
+
+  #loot-toast{ position:fixed; left:50%; top:18%; transform:translateX(-50%); z-index:14; text-align:center; pointer-events:none; opacity:0; transition:opacity var(--t-med), transform var(--t-med); }
+  #loot-toast.show{ opacity:1; transform:translateX(-50%) translateY(-6px); }
+  .loot-inner{ padding:11px 22px; border:1px solid var(--line-strong); background:var(--panel-solid); box-shadow:0 0 30px rgba(255,179,92,.12); }
+  #loot-name{ font-weight:600; font-size:15px; letter-spacing:.06em; }
+  #loot-sub{ margin-top:4px; font-size:9px; font-family:var(--font-mono); letter-spacing:.18em; color:var(--text-dim); }
+
+  #boss-bar{ position:fixed; left:50%; bottom:13%; transform:translateX(-50%); width:min(420px,68vw); z-index:14; text-align:center; pointer-events:none; }
+  #boss-name{ font-family:var(--font-mono); font-size:10px; letter-spacing:.3em; color:var(--red); margin-bottom:5px; }
+  .boss-track{ height:4px; background:rgba(255,255,255,.1); border:1px solid var(--red-soft); }
+  #boss-fill{ display:block; width:100%; height:100%; background:var(--red); transform-origin:left; transition:transform .15s; }
+
+  #damage-overlay{ position:fixed; inset:0; pointer-events:none; opacity:0; background:radial-gradient(ellipse at center, rgba(255,30,10,0) 42%, rgba(200,20,0,.14) 78%, rgba(120,5,0,.4) 100%); transition:opacity var(--t-fast); }
+  #lowhp-overlay{ position:fixed; inset:0; pointer-events:none; opacity:0; background:radial-gradient(ellipse at center, rgba(160,0,0,0) 52%, rgba(150,0,0,.22) 100%); animation:lowhp 1.05s ease-in-out infinite; }
+  @keyframes lowhp{ 50%{ opacity:.7; } }
+
+  #profile-badge{ top:70px; right:22px; padding:5px 10px; font-family:var(--font-mono); font-size:9px; letter-spacing:.18em; color:var(--cyan); border:1px solid var(--cyan-soft); background:var(--panel-2); }
+
+  /* ============ 全屏地图 ============ */
+  #map-screen{ position:fixed; inset:0; z-index:20; background:rgba(4,7,11,.9); backdrop-filter:blur(6px); }
+  #map-header{ position:absolute; top:22px; left:50%; transform:translateX(-50%); width:min(760px,90vw); display:flex; justify-content:space-between; align-items:baseline; padding-bottom:10px; border-bottom:1px solid var(--line); }
+  #map-title{ font-size:16px; letter-spacing:.18em; font-weight:600; }
+  #map-hint{ font-family:var(--font-mono); font-size:9px; color:var(--text-dim); letter-spacing:.14em; }
+  #map-canvas-wrap{ position:absolute; inset:60px 30px 30px; overflow:hidden; border:1px solid var(--line); background:#05080d; }
+  #map-canvas{ display:block; width:100%; height:100%; cursor:grab; }
+  #map-canvas.drag{ cursor:grabbing; }
+  #map-legend{ position:absolute; right:12px; top:12px; padding:9px 11px; font-family:var(--font-mono); font-size:9px; color:var(--text-dim); background:var(--panel); border:1px solid var(--line); line-height:1.9; }
+  #map-legend i{ display:inline-block; width:7px; height:7px; margin-right:6px; }
+  #map-close{ position:absolute; bottom:22px; left:50%; transform:translateX(-50%); padding:8px 22px; font-size:11px; letter-spacing:.2em; background:var(--panel); color:var(--text); border:1px solid var(--line); }
+  #map-close:hover{ border-color:var(--line-strong); color:var(--amber); }
+
+  /* ============ 屏幕（开始/菜单/死亡）============ */
+  .screen{ position:fixed; inset:0; z-index:30; display:flex; align-items:center; justify-content:center; background:radial-gradient(120% 90% at 50% 18%, rgba(14,22,34,.88), rgba(2,4,8,.96)); backdrop-filter:blur(8px); overflow:auto; }
+  .screen-inner{ width:min(780px,94vw); max-height:92vh; overflow:auto; padding:34px 38px; border:1px solid var(--line); background:linear-gradient(165deg, rgba(7,11,17,.94), rgba(4,7,11,.95)); box-shadow:0 30px 100px rgba(0,0,0,.6); clip-path:var(--clip); }
+  .eyebrow{ font-family:var(--font-mono); font-size:9px; letter-spacing:.42em; color:var(--cyan); }
+  h1{ margin-top:9px; font-size:clamp(28px,4.4vw,42px); font-weight:700; letter-spacing:.05em; line-height:1.04; }
+  h1 .accent{ color:var(--amber); }
+  .tagline{ margin-top:9px; color:var(--text-dim); letter-spacing:.05em; font-size:13px; }
+  .feat-grid{ margin-top:20px; display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:8px; }
+  .feat{ padding:10px 12px; border:1px solid var(--line); background:rgba(9,14,21,.55); font-size:11px; line-height:1.5; color:var(--text-dim); }
+  .feat b{ display:block; font-family:var(--font-mono); font-size:9px; letter-spacing:.2em; color:var(--amber); margin-bottom:4px; }
+  .controls{ margin-top:18px; display:grid; grid-template-columns:1fr 1fr; gap:5px 20px; font-size:11px; color:var(--text-dim); }
+  .controls b{ font-family:var(--font-mono); color:var(--text); display:inline-block; min-width:104px; letter-spacing:.1em; }
+  .btn{ pointer-events:auto; cursor:pointer; font-weight:600; letter-spacing:.2em; border:1px solid var(--line-strong); color:var(--ink); background:var(--amber); padding:11px 28px; font-size:13px; clip-path:var(--clip); transition:filter var(--t-fast), transform var(--t-fast); }
+  .btn:hover{ filter:brightness(1.12); } .btn:active{ transform:translateY(1px); }
+  .btn.ghost{ background:transparent; color:var(--amber); }
+  .btn.small{ padding:7px 14px; font-size:10px; }
+  .actions{ margin-top:22px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .note{ margin-top:14px; font-size:9px; color:var(--text-faint); letter-spacing:.04em; line-height:1.6; }
+  .panel-block{ margin-top:18px; border-top:1px solid var(--line-soft); padding-top:14px; }
+  .panel-block h3{ font-family:var(--font-mono); font-size:10px; letter-spacing:.28em; color:var(--amber); margin-bottom:9px; font-weight:600; }
+  .opt-row{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:7px 0; font-size:11px; color:var(--text-dim); }
+  .opt-row label{ min-width:126px; letter-spacing:.08em; }
+  .opt{ pointer-events:auto; cursor:pointer; padding:6px 13px; font-size:10px; letter-spacing:.14em; border:1px solid var(--line); color:var(--text); background:rgba(10,15,23,.7); transition:border-color var(--t-fast), color var(--t-fast), background var(--t-fast); }
+  .opt:hover{ border-color:rgba(160,190,215,.4); }
+  .opt.active{ border-color:var(--line-strong); color:var(--amber); background:var(--amber-soft); }
+  input[type=range]{ accent-color:var(--amber); width:170px; }
+  .reveal{ margin-top:9px; padding:10px 13px; border:1px dashed var(--line-strong); font-family:var(--font-mono); font-size:10px; letter-spacing:.12em; color:var(--amber); min-height:16px; }
+  #blind-badge{ font-family:var(--font-mono); font-size:9px; letter-spacing:.2em; color:var(--cyan); margin-left:8px; }
+  .stat-grid{ display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:20px; }
+  .stat{ padding:13px; border:1px solid var(--line); text-align:center; background:rgba(9,14,21,.5); }
+  .stat .num{ font-family:var(--font-mono); font-size:28px; color:var(--text); }
+  .stat .lbl{ margin-top:4px; font-size:9px; letter-spacing:.2em; color:var(--text-dim); }
+
+  /* ============ 装备终端 ============ */
+  #terminal-layout{ display:grid; grid-template-columns:190px 1fr 250px; gap:12px; margin-top:12px; min-height:330px; }
+  .term-col{ border:1px solid var(--line); background:rgba(7,11,17,.7); padding:11px 12px; }
+  .term-col h4{ font-family:var(--font-mono); font-size:9px; letter-spacing:.24em; color:var(--text-dim); margin-bottom:9px; }
+  .inv-list{ display:flex; flex-direction:column; gap:5px; max-height:290px; overflow:auto; }
+  .inv-item{ text-align:left; font-family:var(--font-mono); font-size:10px; padding:7px 9px; border:1px solid var(--line); background:rgba(10,15,23,.7); color:var(--text); letter-spacing:.04em; transition:border-color var(--t-fast); }
+  .inv-item:hover{ border-color:rgba(160,190,215,.4); }
+  .inv-item.active{ border-color:var(--line-strong); color:var(--amber); background:var(--amber-soft); }
+  .inv-item.eq::after{ content:' ◈'; color:var(--cyan); }
+  .filter-row{ display:flex; gap:5px; flex-wrap:wrap; margin-bottom:8px; }
+  .filter-btn{ font-family:var(--font-mono); font-size:9px; padding:3px 8px; border:1px solid var(--line); background:rgba(10,15,23,.7); color:var(--text-dim); letter-spacing:.1em; }
+  .filter-btn.active{ border-color:var(--line-strong); color:var(--amber); }
+  #inv-detail{ font-family:var(--font-mono); font-size:10px; line-height:1.85; color:var(--text-dim); white-space:pre-line; }
+  .compare-grid{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .compare-box{ border:1px solid var(--line); padding:8px 10px; }
+  .compare-box h5{ font-family:var(--font-mono); font-size:9px; letter-spacing:.2em; color:var(--text-dim); margin-bottom:5px; }
+  .stat-line{ display:flex; justify-content:space-between; font-family:var(--font-mono); font-size:9px; color:var(--text-dim); margin-top:3px; }
+  .stat-line b{ color:var(--text); }
+  .stat-line .up{ color:var(--green); } .stat-line .down{ color:var(--red); }
+
+  #debug-panel{ position:fixed; left:12px; top:50%; z-index:40; font-family:var(--font-mono); font-size:10px; color:var(--cyan); background:rgba(4,7,11,.8); padding:9px 11px; border:1px solid var(--cyan-soft); line-height:1.6; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "./node_modules/three/build/three.module.js",
+    "three/addons/": "./node_modules/three/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="game-root"></div>
+
+<div id="hud" class="hidden">
+  <div id="vitals" class="panel">
+    <span class="tag amber">// AGENT STATUS</span>
+    <div id="hp-row" class="vital-row"><span class="vital-label">生命</span><div id="hp-bar" class="seg-bar"></div><span id="hp-text" class="vital-num">100</span></div>
+    <div id="armor-row" class="vital-row" style="margin-top:6px;"><span class="vital-label">护甲</span><div id="armor-bar" class="seg-bar"></div><span id="armor-text" class="vital-num">--</span></div>
+    <div id="xp-row"><div id="xp-bar"><div id="xp-fill"></div></div><span id="xp-text">0 / 260</span></div>
+    <div id="vital-meta"><span>等级 <b id="level-num">1</b></span><span>资金 <b id="credits-num">80</b></span><span>击杀 <b id="kill-num">0</b></span></div>
+    <div id="status-chip"></div>
+  </div>
+
+  <div id="task-tracker" class="panel">
+    <span class="tag cyan" id="task-kicker">// MISSION DIRECTIVE</span>
+    <div id="objective-title">净化街区</div>
+    <div id="objective-sub">等待 ISAC 指令…</div>
+  </div>
+
+  <div id="compass-wrap" class="panel">
+    <canvas id="compass" width="640" height="34"></canvas>
+    <div id="compass-meta"><span id="azimuth">000°</span><span id="distance-readout"></span></div>
+  </div>
+
+  <div id="threat" class="panel">
+    <span class="tag red">// THREAT</span>
+    <div class="threat-line"><span>波次</span><b id="wave-num">--</b></div>
+    <div class="threat-line"><span>威胁</span><b id="threat-num">0</b></div>
+    <div class="threat-line"><span>剩余</span><b id="hostiles-left" class="warn">0</b></div>
+  </div>
+
+  <div id="ammo-panel" class="panel">
+    <div id="weapon-line"><span id="weapon-name">MK17-回声 制式步枪</span><span class="tag" style="margin:0;">PRIMARY</span></div>
+    <div id="ammo-row"><span id="ammo-cur">30</span><span id="ammo-res">/ 120</span></div>
+    <div id="ammo-meta"><span id="fire-mode">AUTO</span><span id="stance"></span><span id="nade-count">投掷 ×2</span></div>
+  </div>
+
+  <div id="skills">
+    <div id="skill-pulse" class="skill panel ready"><span class="icon">⌁</span><span class="key">Q 脉冲</span><span class="cd-num"></span></div>
+    <div id="skill-turret" class="skill panel ready"><span class="icon">⬢</span><span class="key">G 炮塔</span><span class="cd-num"></span></div>
+    <div id="skill-medkit" class="skill panel ready"><span class="icon">✚</span><span class="key">C 急救</span><span class="cd-num"></span></div>
+  </div>
+
+  <div id="minimap-wrap" class="panel"><canvas id="minimap" width="168" height="168"></canvas><div id="minimap-label">TACTICAL // 168M</div></div>
+
+  <div id="crosshair"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="dot"></i></div>
+  <div id="hitmarker"><i></i><i></i><i></i><i></i></div>
+
+  <div id="enemy-card" class="panel">
+    <div id="enemy-name-line"><span id="enemy-name">敌对特工</span><span id="enemy-elite" class="elite hidden">ELITE</span><span id="enemy-dist" class="dist"></span></div>
+    <div id="enemy-hp-track"><div id="enemy-hp-fill"></div></div>
+    <div id="enemy-armor-track"><div id="enemy-armor-fill"></div></div>
+  </div>
+
+  <div id="interact-prompt">按 <b>E</b> 交互</div>
+
+  <div id="killfeed"></div>
+  <div id="damage-overlay"></div>
+  <div id="lowhp-overlay"></div>
+  <div id="profile-badge" class="hidden">盲测对比 · 方案 <b id="blind-cur">A</b> · [ ] 切换</div>
+
+  <div id="briefing" class="hidden"><div class="briefing-inner">
+    <div id="briefing-tag">// ISAC LINK</div>
+    <div id="briefing-title"></div>
+    <div id="briefing-body"></div>
+  </div></div>
+
+  <div id="loot-toast"><div class="loot-inner">
+    <div id="loot-name"></div>
+    <div id="loot-sub"></div>
+  </div></div>
+
+  <div id="boss-bar" class="hidden">
+    <div id="boss-name"></div>
+    <div class="boss-track"><div id="boss-fill"></div></div>
+  </div>
+</div>
+
+<div id="map-screen" class="hidden">
+  <div id="map-header"><span id="map-title" class="mono">TACTICAL MAP // 断线之城</span><span id="map-hint">拖拽平移 · 滚轮缩放 · M 关闭</span></div>
+  <div id="map-canvas-wrap"><canvas id="map-canvas"></canvas>
+    <div id="map-legend"><span><i style="background:#7fc8e8"></i>特工 / 友方</span><br><span><i style="background:#ff5d4d"></i>敌对威胁</span><br><span><i style="background:#ffb35c"></i>任务目标</span><br><span><i style="background:#8fd48a"></i>安全区 / 控制区</span></div>
+  </div>
+  <button id="map-close" class="btn ghost small">关闭地图 [M]</button>
+</div>
+
+<div id="start-screen" class="screen">
+  <div class="screen-inner">
+    <div class="eyebrow">// ISAC TACTICAL INTERFACE · THREE.JS TECH DEMO</div>
+    <h1>ECHO <span class="accent">//</span> 断线之城</h1>
+    <div class="tagline">五幕剧情战役 · 派系清剿 · 装备掉落与强化 · 程序化都市 · A/B 盲测内置</div>
+    <div class="feat-grid">
+      <div class="feat"><b>CAMPAIGN</b>唤醒 → 指挥中心报到 → 清剿灰烬帮 / 毒蛇帮 / 铁网帮 → 终末旅决战 → 自由巡逻</div>
+      <div class="feat"><b>LOOT &amp; PROGRESS</b>五阶品质 · 世界掉落拾取 · 经验等级 · 资金强化 · 装备比较</div>
+      <div class="feat"><b>TACTICAL HUD</b>ISAC 风格分段生命/护甲 · 渐进敌人情报 · 技能冷却 · 全屏战术地图</div>
+      <div class="feat"><b>RENDERING</b>ACES · SSAO · HDR Bloom · SMAA · 暴雪/暴雨 · 月夜雾霭</div>
+      <div class="feat"><b>ENEMY AI</b>视觉/听觉索敌 · 追击 · 横移压枪 · 残血转掩体 · 派系配色 · Boss</div>
+      <div class="feat"><b>BLIND TEST</b>内置 A/B 渲染盲测，隐藏方案名对比后揭晓</div>
+    </div>
+    <div class="controls">
+      <div><b>W A S D</b>移动</div><div><b>SHIFT</b>疾跑</div>
+      <div><b>CTRL</b>蹲伏 / 潜行</div><div><b>SPACE</b>跳跃</div>
+      <div><b>鼠标左键</b>开火</div><div><b>鼠标右键</b>瞄准 ADS</div>
+      <div><b>R</b>换弹</div><div><b>1 / 2</b>主 / 副武器</div>
+      <div><b>I</b>背包 / 装备槽位</div><div><b>F</b>商店 / 手电</div>
+      <div><b>Q</b>战术脉冲</div><div><b>M</b>全屏地图</div>
+      <div><b>F</b>战术手电</div><div><b>ESC</b>装备终端</div>
+    </div>
+    <div class="actions">
+      <button id="btn-start" class="btn">▶ 开始行动</button>
+      <span style="font-size:10px;color:var(--text-dim);letter-spacing:.08em;">建议 Chrome / Edge 桌面端 · 鼠标将被锁定</span>
+    </div>
+    <div class="note">本作品为技术演示，灵感致敬《全境封锁》系列；所有模型、纹理、音效均为程序化实时生成，与育碧官方产品无关，不用于商业用途。</div>
+  </div>
+</div>
+
+<div id="pause-screen" class="screen hidden">
+  <div class="screen-inner">
+    <div class="eyebrow">// AGENT TERMINAL</div>
+    <h1 style="font-size:26px;">装备 <span class="accent">/</span> 系统终端</h1>
+    <div class="actions" style="margin-top:14px;">
+      <button id="btn-resume" class="btn">返回行动</button>
+    </div>
+
+    <div class="panel-block">
+      <h3>军械库 · 背包</h3>
+      <div class="opt-row"><label>任务</label><span id="mission-brief" style="color:var(--text);letter-spacing:.04em;">未部署</span></div>
+      <div class="filter-row" id="inv-filters">
+        <button class="filter-btn active" data-filter="all">全部</button>
+        <button class="filter-btn" data-filter="primary">主武器</button>
+        <button class="filter-btn" data-filter="secondary">副武器</button>
+      </div>
+      <div id="terminal-layout">
+        <div class="term-col"><h4>背包清单</h4><div id="inv-list" class="inv-list"></div></div>
+        <div class="term-col"><h4>装备详情</h4><div id="inv-detail" class="inv-detail">选择一件武器查看详情与强化费用。</div></div>
+        <div class="term-col"><h4>对比</h4><div id="inv-compare" class="compare-grid"><div class="compare-box"><h5>当前装备</h5><div id="compare-cur"></div></div><div class="compare-box"><h5>所选装备</h5><div id="compare-sel"></div></div></div></div>
+      </div>
+      <div class="opt-row">
+        <button id="btn-upgrade" class="opt">强化所选武器</button>
+        <button id="btn-salvage" class="opt">拆解（返还资金）</button>
+        <button id="btn-equip-primary" class="opt">设为主武器</button>
+        <button id="btn-equip-secondary" class="opt">设为副武器</button>
+        <span id="upgrade-result" style="font-family:var(--font-mono);font-size:9px;color:var(--amber);"></span>
+      </div>
+      <div class="opt-row">
+        <label>SHD 科技</label>
+        <span id="shd-points" style="font-family:var(--font-mono);font-size:10px;color:var(--amber);">0 点</span>
+        <button class="opt" data-shd="damage">火力 +4%</button>
+        <button class="opt" data-shd="skill">技能冷却 -4%</button>
+        <button class="opt" data-shd="toughness">韧性 +3%</button>
+        <span id="shd-levels" style="font-family:var(--font-mono);font-size:9px;color:var(--text-dim);"></span>
+      </div>
+    </div>
+
+    <div class="panel-block">
+      <h3>系统设置</h3>
+      <div class="opt-row">
+        <label>渲染档位</label>
+        <button class="opt" data-quality="low">性能 LOW</button>
+        <button class="opt active" data-quality="high">均衡 HIGH</button>
+        <button class="opt" data-quality="ultra">极致 ULTRA</button>
+      </div>
+      <div class="opt-row">
+        <label>天气系统</label>
+        <button class="opt active" data-weather="snow">暴雪 SNOW</button>
+        <button class="opt" data-weather="rain">暴雨 RAIN</button>
+        <button class="opt" data-weather="clear">晴夜 CLEAR</button>
+      </div>
+      <div class="opt-row"><label>视场角 <span id="fov-val">75</span>°</label><input id="fov-range" type="range" min="60" max="105" value="75" step="1"></div>
+      <div class="opt-row"><label>总音量 <span id="vol-val">80</span>%</label><input id="vol-range" type="range" min="0" max="100" value="80" step="1"></div>
+    </div>
+
+    <div class="panel-block">
+      <h3>视觉盲测 · BLIND A/B TEST</h3>
+      <div class="opt-row" style="line-height:1.6;">游戏内按 <b style="color:var(--amber)">[</b> / <b style="color:var(--amber)">]</b> 切换渲染方案，凭肉眼判断后提交结论。</div>
+      <div class="opt-row">
+        <button id="btn-blind-start" class="opt">开始盲测</button>
+        <button id="btn-pick-a" class="opt">方案 A 更优</button>
+        <button id="btn-pick-b" class="opt">方案 B 更优</button>
+        <span id="blind-badge"></span>
+      </div>
+      <div id="blind-reveal" class="reveal"></div>
+    </div>
+
+    <div class="panel-block">
+      <h3>方案信息（揭晓后可见）</h3>
+      <div id="profile-info" class="opt-row" style="font-family:var(--font-mono);font-size:9px;color:var(--text-dim);line-height:1.7;"></div>
+    </div>
+  </div>
+</div>
+
+<div id="death-screen" class="screen hidden">
+  <div class="screen-inner">
+    <div class="eyebrow">// SIGNAL LOST</div>
+    <h1>特工 <span class="accent">阵亡</span></h1>
+    <div class="tagline">ISAC 链路中断 —— 但街区仍未净化。</div>
+    <div class="stat-grid">
+      <div class="stat"><div class="num" id="stat-wave">1</div><div class="lbl">到达波次</div></div>
+      <div class="stat"><div class="num" id="stat-kills">0</div><div class="lbl">确认击杀</div></div>
+      <div class="stat"><div class="num" id="stat-acc">0%</div><div class="lbl">射击命中率</div></div>
+    </div>
+    <div class="actions"><button id="btn-respawn" class="btn">重新部署</button></div>
+  </div>
+</div>
+
+<div id="shop-screen" class="screen hidden">
+  <div class="screen-inner" style="width:min(640px,92vw);">
+    <div class="eyebrow">// QUARTERMASTER</div>
+    <h1 style="font-size:24px;">军需 <span class="accent">/</span> 商店</h1>
+    <div id="shop-title" class="tagline">补给站</div>
+    <div class="opt-row" style="justify-content:space-between; margin-top:14px;">
+      <span class="tag">可用资金</span>
+      <b id="shop-credits" style="font-family:var(--font-mono);font-size:16px;color:var(--amber);">0</b>
+      <span class="tag">SHD 科技点</span>
+      <b id="shop-shd" style="font-family:var(--font-mono);font-size:16px;color:var(--cyan);">0</b>
+    </div>
+    <div id="shop-list" class="inv-list" style="margin-top:12px; max-height:340px;"></div>
+    <div id="shop-result" style="margin-top:10px; font-family:var(--font-mono); font-size:10px; color:var(--amber); min-height:14px;"></div>
+    <div class="actions">
+      <button id="btn-shop-close" class="btn ghost">关闭 [F]</button>
+    </div>
+  </div>
+</div>
+
+<div id="debug-panel" class="hidden"></div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

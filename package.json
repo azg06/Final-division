@@ -1,0 +1,14 @@
+{
+  "name": "division-echo-fps",
+  "version": "1.0.0",
+  "description": "Three.js AAA-grade first-person tactical shooter demo (The Division style night city)",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node server.mjs",
+    "audit": "node tools/audit.mjs"
+  },
+  "dependencies": {
+    "three": "0.166.1"
+  }
+}
